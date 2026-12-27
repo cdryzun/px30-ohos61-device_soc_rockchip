@@ -144,9 +144,13 @@ int32_t HdiDrmComposition::ApplyPlane(HdiDrmLayer &layer,
     ret = SetSrcProperty(drmPlane, pset, bufferW, bufferH);
     DISPLAY_CHK_RETURN((ret < 0), DISPLAY_FAILURE, DISPLAY_LOGE("set Src fialed errno : %{public}d", errno));
 
-    ret = drmModeAtomicAddProperty(pset, drmPlane.GetId(), drmPlane.GetPropZposId(), layer.GetZorder());
-    DISPLAY_LOGD("set the fb planeid %{public}d, GetPropZposId %{public}d, zpos %{public}d",
-        drmPlane.GetId(), drmPlane.GetPropZposId(), layer.GetZorder());
+    uint32_t zpos = layer.GetZorder();
+    if (mCrtc->GetPlaneMask() == 0) {
+        zpos = (mCompLayers.size() <= 1) ? 0 : (zpos > 2 ? 2 : zpos);
+    }
+    ret = drmModeAtomicAddProperty(pset, drmPlane.GetId(), drmPlane.GetPropZposId(), zpos);
+    DISPLAY_LOGD("set the fb planeid %{public}d, GetPropZposId %{public}d, zpos %{public}u",
+        drmPlane.GetId(), drmPlane.GetPropZposId(), zpos);
     DISPLAY_CHK_RETURN((ret < 0), DISPLAY_FAILURE, DISPLAY_LOGE("set the zpos fialed errno : %{public}d", errno));
 
     // set fb id
@@ -210,10 +214,11 @@ int32_t HdiDrmComposition::RemoveUnusePlane(drmModeAtomicReqPtr pset)
     /* Remove useless planes from the drm */
     for (uint32_t j = 0; j < mPlanes.size(); j++) {
         auto &drmPlane = mPlanes[j];
-        if ((static_cast<int>(drmPlane->GetWinType()) & mCrtc->GetPlaneMask()) &&  drmPlane->GetPipe() == 0) {
+        bool matchCrtc = (mCrtc->GetPlaneMask() == 0) || (static_cast<int>(drmPlane->GetWinType()) & mCrtc->GetPlaneMask());
+        if (matchCrtc && drmPlane->GetPipe() == 0) {
             DISPLAY_LOGD("no used plane %{public}s id %{public}d", drmPlane->GetName().c_str(), drmPlane->GetId());
             ret = drmModeAtomicAddProperty(pset, drmPlane->GetId(), drmPlane->GetPropFbId(), 0);
-            ret = drmModeAtomicAddProperty(pset, drmPlane->GetId(), drmPlane->GetPropFbId(), 0);
+            ret = drmModeAtomicAddProperty(pset, drmPlane->GetId(), drmPlane->GetPropCrtcId(), 0);
             drmPlane->UnBindPipe();
         }
     }
@@ -234,7 +239,7 @@ int32_t HdiDrmComposition::FindPlaneAndApply(drmModeAtomicReqPtr pset)
                 continue;
             }
             /* Check whether the plane belond to the crtc */
-            if (!(static_cast<int>(drmPlane->GetWinType()) & mCrtc->GetPlaneMask())) {
+            if (mCrtc->GetPlaneMask() != 0 && !(static_cast<int>(drmPlane->GetWinType()) & mCrtc->GetPlaneMask())) {
                 continue;
             }
             DISPLAY_LOGD("use plane %{public}d WinType %{public}x crtc %{public}d PlaneMask %{public}x",

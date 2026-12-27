@@ -1,3 +1,4 @@
+#include <unistd.h>
 /*
  * Copyright (c) 2021-2023 Huawei Device Co., Ltd.
  * Licensed under the Apache License, Version 2.0 (the "License");
@@ -89,6 +90,10 @@ bool HdiGfxComposition::CanHandle(HdiLayer &hdiLayer)
 
 bool HdiGfxComposition::UseCompositionClient(std::vector<HdiLayer *> &layers)
 {
+    static const bool hasRga = (access("/dev/rga", F_OK) == 0);
+    if (!hasRga) {
+        return true;
+    }
     int32_t layerCount = 0;
     bool hasCompositionClient = false;
 
@@ -245,6 +250,8 @@ int32_t HdiGfxComposition::Apply(bool modeSet)
                 ret = BlitLayer(*layer, *mClientLayer);
                 DISPLAY_CHK_RETURN((ret != DISPLAY_SUCCESS), DISPLAY_FAILURE,
                     DISPLAY_LOGE("blit layer %{public}d failed ", i));
+                break;
+            case COMPOSITION_CLIENT:
                 break;
             default:
                 DISPLAY_LOGE("the gfx composition can not surpport the type %{public}d", compType);
